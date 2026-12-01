@@ -65,6 +65,31 @@
             margin-top: 4px;
         }
 
+        .sidebar-brand span.sidebar-role {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 9px;
+            border-radius: 999px;
+            margin-top: 6px;
+            letter-spacing: 0.4px;
+            color: #e2e8f0;
+            background-color: rgba(148, 163, 184, 0.18);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+        }
+
+        .sidebar-brand span.rol-admin {
+            color: #34d399;
+            background-color: rgba(16, 185, 129, 0.15);
+            border-color: rgba(16, 185, 129, 0.4);
+        }
+
+        .sidebar-brand span.rol-vendedor {
+            color: #38bdf8;
+            background-color: rgba(14, 165, 233, 0.15);
+            border-color: rgba(14, 165, 233, 0.4);
+        }
+
         .nav-section {
             font-size: 11px;
             text-transform: uppercase;
@@ -232,6 +257,14 @@
             <div>
                 Forrajería<br>Los Hermanos
                 <span>Sistema de Gestión</span>
+                {% set rol_actual = (session.get('rol') or '')|trim %}
+                {% if rol_actual|lower == 'administrador' %}
+                <span class="sidebar-role rol-admin">Administrador</span>
+                {% elif rol_actual|lower == 'vendedor' %}
+                <span class="sidebar-role rol-vendedor">Vendedor</span>
+                {% elif rol_actual %}
+                <span class="sidebar-role">{{ rol_actual }}</span>
+                {% endif %}
             </div>
         </div>
         <div class="nav-links">
