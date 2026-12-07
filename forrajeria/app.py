@@ -19,7 +19,6 @@ def no_cache(response):
 
 # Función para conectar a la base de datos en cada petición
 def get_db_connection():
-    # Asegúrate de haber ejecutado el script SQL que te pasé antes para crear este archivo
     conn = sqlite3.connect('forrajeria.db')
     # Esto permite acceder a las columnas por su nombre (ej: fila['Nombre'])
     conn.row_factory = sqlite3.Row 
