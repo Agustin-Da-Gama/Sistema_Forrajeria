@@ -334,6 +334,7 @@
             border: 1px solid #f87171;
         }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='searchable-select.css') }}">
 </head>
 
 <body>
@@ -390,7 +391,10 @@
             <form action="/registrar_venta" method="POST">
                 <div class="form-group">
                     <label for="id_cliente">Cliente:</label>
-                    <select name="id_cliente" id="id_cliente" required>
+                    <select name="id_cliente" id="id_cliente" data-searchable="true"
+                        data-placeholder="Escribí para buscar o elegí un cliente..."
+                        data-empty-text="No se encontraron clientes."
+                        data-invalid-text="Seleccioná un cliente de la lista." required>
                         {% for cliente in clientes %}
                         <option value="{{ cliente['ID_Cliente'] }}">
                             {{ cliente['Nombre_Completo'] }} ({{ cliente['Lista_Precios'] }})
@@ -407,7 +411,11 @@
 
                 <div id="contenedor-productos">
                     <div class="fila-producto">
-                        <select name="id_producto[]" class="select-producto" required onchange="calcularTotal()">
+                        <select name="id_producto[]" class="select-producto" data-searchable="true"
+                            data-placeholder="Escribí para buscar o elegí un producto..."
+                            data-empty-text="No se encontraron productos."
+                            data-invalid-text="Seleccioná un producto de la lista." required
+                            onchange="calcularTotal()">
                             <option value="" data-precio="0" disabled selected>-- Elija un producto --</option>
                             {% for producto in productos %}
                             <option value="{{ producto['ID_Producto'] }}" data-precio="{{ producto['Precio'] }}">
@@ -438,13 +446,18 @@
     </div>
 
     <script>
+        const plantillaFilaProducto = document.querySelector('#contenedor-productos .fila-producto').cloneNode(true);
+
         function agregarFila() {
             const contenedor = document.getElementById('contenedor-productos');
-            const primeraFila = contenedor.querySelector('.fila-producto');
-            const nuevaFila = primeraFila.cloneNode(true);
-            nuevaFila.querySelector('.select-producto').selectedIndex = 0;
+            const nuevaFila = plantillaFilaProducto.cloneNode(true);
+            const nuevoSelect = nuevaFila.querySelector('.select-producto');
+            nuevoSelect.selectedIndex = 0;
             nuevaFila.querySelector('.input-cantidad').value = '';
             contenedor.appendChild(nuevaFila);
+            if (window.initSearchableSelect) {
+                window.initSearchableSelect(nuevoSelect);
+            }
             calcularTotal();
         }
         function eliminarFila(boton) {
@@ -463,7 +476,7 @@
             filas.forEach(fila => {
                 const select = fila.querySelector('.select-producto');
                 const opcionSeleccionada = select.options[select.selectedIndex];
-                const precio = parseFloat(opcionSeleccionada.getAttribute('data-precio')) || 0;
+                const precio = opcionSeleccionada ? (parseFloat(opcionSeleccionada.getAttribute('data-precio')) || 0) : 0;
                 const cantidad = parseInt(fila.querySelector('.input-cantidad').value) || 0;
                 total += precio * cantidad;
             });
@@ -472,6 +485,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ url_for('static', filename='logout-confirm.js') }}"></script>
+    <script src="{{ url_for('static', filename='searchable-select.js') }}"></script>
 </body>
 
 </html>

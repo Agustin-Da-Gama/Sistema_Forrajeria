@@ -258,6 +258,7 @@
             color: #1e293b;
         }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='searchable-select.css') }}">
 </head>
 
 <body>
@@ -311,7 +312,8 @@
             <form action="/ingreso_mercaderia" method="POST">
                 <div class="form-group">
                     <label for="id_producto">Producto recibido:</label>
-                    <select name="id_producto" id="id_producto" required>
+                    <select name="id_producto" id="id_producto" data-searchable="true"
+                        data-placeholder="Escribí para buscar o elegí un producto..." required>
                         <option value="" disabled selected>-- Selecciona un producto --</option>
                         {% for producto in productos %}
                         <option value="{{ producto['ID_Producto'] }}">
@@ -333,6 +335,7 @@
     </div>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ url_for('static', filename='logout-confirm.js') }}"></script>
+    <script src="{{ url_for('static', filename='searchable-select.js') }}"></script>
 </body>
 
 </html>

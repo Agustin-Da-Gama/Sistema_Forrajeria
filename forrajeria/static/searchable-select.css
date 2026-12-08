@@ -1,0 +1,141 @@
+.searchable-select-wrapper {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.searchable-select-native {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.searchable-select-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.searchable-select-input {
+    width: 100%;
+    padding: 12px 68px 12px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+    color: #1e293b;
+    background-color: #f8fafc;
+    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.searchable-select-input:focus {
+    outline: none;
+    border-color: #3b82f6;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.searchable-select-actions {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.searchable-select-clear,
+.searchable-select-toggle {
+    background: transparent;
+    border: none;
+    color: #64748b;
+    cursor: pointer;
+    padding: 5px;
+    margin: 0;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.searchable-select-clear:hover,
+.searchable-select-toggle:hover {
+    color: #1e293b;
+    background-color: rgba(148, 163, 184, 0.16);
+}
+
+.searchable-select-clear[hidden] {
+    display: none;
+}
+
+.searchable-select-toggle svg {
+    width: 18px;
+    height: 18px;
+    transition: transform 0.15s ease;
+}
+
+.searchable-select-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+.searchable-select-clear svg {
+    width: 16px;
+    height: 16px;
+}
+
+.searchable-select-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+    z-index: 1000;
+    padding: 4px;
+    margin: 0;
+    list-style: none;
+    display: none;
+}
+
+.searchable-select-menu.open {
+    display: block;
+}
+
+.searchable-select-option {
+    padding: 9px 11px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #1e293b;
+    transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.searchable-select-option:hover,
+.searchable-select-option.active {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+}
+
+.searchable-select-option.selected {
+    background-color: #dbeafe;
+    color: #1e40af;
+    font-weight: 600;
+}
+
+.searchable-select-empty {
+    padding: 10px 12px;
+    font-size: 14px;
+    color: #64748b;
+    text-align: center;
+}

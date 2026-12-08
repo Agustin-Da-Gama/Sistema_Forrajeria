@@ -256,6 +256,7 @@
             color: #1e293b;
         }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='searchable-select.css') }}">
 </head>
 
 <body>
@@ -315,7 +316,10 @@
                 </div>
                 <div class="form-group">
                     <label for="id_categoria">Categoría:</label>
-                    <select id="id_categoria" name="id_categoria" required>
+                    <select id="id_categoria" name="id_categoria" data-searchable="true"
+                        data-placeholder="Escribí para buscar o elegí una categoría..."
+                        data-empty-text="No se encontraron categorías."
+                        data-invalid-text="Seleccioná una categoría de la lista." required>
                         <option value="" disabled selected>-- Seleccione una categoría --</option>
                         {% for categoria in categorias %}
                         <option value="{{ categoria['ID_Categoria'] }}">{{ categoria['Nombre_Categoria'] }}</option>
@@ -329,6 +333,7 @@
     </div>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{{ url_for('static', filename='logout-confirm.js') }}"></script>
+    <script src="{{ url_for('static', filename='searchable-select.js') }}"></script>
 </body>
 
 </html>
