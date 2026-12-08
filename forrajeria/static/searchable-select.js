@@ -33,10 +33,13 @@
         const optionsData = Array.from(select.options)
             .filter(function (opt) { return opt.value !== ''; })
             .map(function (opt) {
+                const label = opt.textContent.replace(/\s+/g, ' ').trim();
+                const normalized = normalizarTexto(label);
                 return {
                     value: opt.value,
-                    label: opt.textContent.replace(/\s+/g, ' ').trim(),
-                    normalized: normalizarTexto(opt.textContent)
+                    label: label,
+                    normalized: normalized,
+                    words: normalized.split(/[^a-z0-9]+/).filter(Boolean)
                 };
             });
 
@@ -178,15 +181,24 @@
         }
 
         function filterOptions(query) {
-            const tokens = normalizarTexto(query).split(/\s+/).filter(Boolean);
+            const normalizedQuery = normalizarTexto(query);
+            const tokens = normalizedQuery.split(/[^a-z0-9]+/).filter(Boolean);
             if (tokens.length === 0) {
                 return optionsData.slice();
             }
-            return optionsData.filter(function (item) {
-                return tokens.every(function (token) {
-                    return item.normalized.indexOf(token) !== -1;
+            return optionsData
+                .filter(function (item) {
+                    return tokens.every(function (token) {
+                        return item.words.some(function (word) {
+                            return word.indexOf(token) === 0;
+                        });
+                    });
+                })
+                .sort(function (a, b) {
+                    const aStarts = a.normalized.indexOf(normalizedQuery) === 0 ? 0 : 1;
+                    const bStarts = b.normalized.indexOf(normalizedQuery) === 0 ? 0 : 1;
+                    return aStarts - bStarts;
                 });
-            });
         }
 
         function openMenu(showAll) {
@@ -234,7 +246,7 @@
         let selectAllOnMouseUp = false;
 
         input.addEventListener('focus', function () {
-            openMenu(true);
+            openMenu(Boolean(select.value));
             if (input.value) {
                 input.select();
                 selectAllOnMouseUp = true;
@@ -254,7 +266,7 @@
 
         input.addEventListener('click', function () {
             if (!isOpen) {
-                openMenu(true);
+                openMenu(Boolean(select.value));
             }
         });
 
@@ -313,7 +325,7 @@
                 closeMenu();
             } else {
                 input.focus();
-                openMenu(true);
+                openMenu(Boolean(select.value));
             }
         });
 
