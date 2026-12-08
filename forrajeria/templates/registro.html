@@ -142,6 +142,7 @@
             text-decoration: underline;
         }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='password-toggle.css') }}">
 </head>
 
 <body>
@@ -165,12 +166,20 @@
             </div>
             <div class="form-group">
                 <label for="password">Contraseña:</label>
-                <input type="password" id="password" name="password" required placeholder="Cree una contraseña">
+                <div class="password-wrapper">
+                    <input type="password" id="password" name="password" required placeholder="Cree una contraseña">
+                    <button type="button" class="btn-toggle-password" data-target="password"
+                        aria-label="Mostrar contraseña" aria-pressed="false"></button>
+                </div>
             </div>
             <div class="form-group">
                 <label for="confirm_password">Confirmar Contraseña:</label>
-                <input type="password" id="confirm_password" name="confirm_password" required
-                    placeholder="Repita la contraseña">
+                <div class="password-wrapper">
+                    <input type="password" id="confirm_password" name="confirm_password" required
+                        placeholder="Repita la contraseña">
+                    <button type="button" class="btn-toggle-password" data-target="confirm_password"
+                        aria-label="Mostrar contraseña" aria-pressed="false"></button>
+                </div>
             </div>
 
             <button type="submit" class="btn-registrar">Registrar Cuenta</button>
@@ -180,6 +189,7 @@
             ¿Ya tenés cuenta? <a href="/login">Volver a Iniciar Sesión</a>
         </div>
     </div>
+    <script src="{{ url_for('static', filename='password-toggle.js') }}"></script>
 </body>
 
 </html>
