@@ -76,8 +76,8 @@ def registro():
         nueva_password = request.form['password']
         confirmar_password = request.form['confirm_password']
         
-        # ¡AQUÍ RECIBIMOS EL ROL DEL FORMULARIO!
-        rol_elegido = request.form['rol'] 
+        # Toda cuenta nueva se registra automáticamente como Vendedor
+        rol_asignado = 'Vendedor'
 
         if nueva_password != confirmar_password:
             return render_template('registro.html', error="Las contraseñas no coinciden.")
@@ -103,7 +103,7 @@ def registro():
             col_extra = nombres_col[3] # Columna Rol
             conn.execute(
                 f'INSERT INTO USUARIO ({col_usuario}, {col_password}, {col_extra}) VALUES (?, ?, ?)',
-                (nuevo_usuario, password_hasheada, rol_elegido)
+                (nuevo_usuario, password_hasheada, rol_asignado)
             )
 
         conn.commit()

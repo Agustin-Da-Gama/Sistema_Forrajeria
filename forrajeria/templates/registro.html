@@ -73,8 +73,7 @@
             font-size: 14px;
         }
 
-        input,
-        select {
+        input {
             width: 100%;
             padding: 12px 14px;
             border: 1px solid #cbd5e1;
@@ -85,8 +84,7 @@
             transition: all 0.2s ease;
         }
 
-        input:focus,
-        select:focus {
+        input:focus {
             outline: none;
             border-color: #0ea5e9;
             background-color: #ffffff;
@@ -173,17 +171,6 @@
                 <label for="confirm_password">Confirmar Contraseña:</label>
                 <input type="password" id="confirm_password" name="confirm_password" required
                     placeholder="Repita la contraseña">
-            </div>
-
-            <!-- ============================================== -->
-            <!-- NUEVO SELECTOR DE ROL -->
-            <!-- ============================================== -->
-            <div class="form-group">
-                <label for="rol">Rol en el sistema:</label>
-                <select name="rol" id="rol" required>
-                    <option value="Administrador">Administrador</option>
-                    <option value="Vendedor">Vendedor</option>
-                </select>
             </div>
 
             <button type="submit" class="btn-registrar">Registrar Cuenta</button>
