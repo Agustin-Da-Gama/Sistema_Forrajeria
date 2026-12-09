@@ -1,12 +1,11 @@
 from flask import Flask, render_template, request, redirect, url_for, session
 import sqlite3
-from datetime import datetime
-from functools import wraps  #que es wraps?   es una funcion que permite envolver funciones
+from functools import wraps
 from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-# ---> NUEVO (SEGURIDAD): Llave secreta obligatoria para que Flask encripte las sesiones
+#  --->(SEGURIDAD): Llave secreta obligatoria para que Flask encripte las sesiones
 app.secret_key = 'forrajeria_clave_super_secreta'
 # =======================================================
 # ---> NUEVO: OBLIGAR AL NAVEGADOR A NO GUARDAR CACHÉ
@@ -36,6 +35,18 @@ def login_required(f):
             return redirect(url_for('index'))
         return f(*args, **kwargs)
     return decorated_function
+
+
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'usuario_id' not in session:
+            return redirect(url_for('index'))
+        rol = (session.get('rol') or '').strip().lower()
+        if rol != 'administrador':
+            return "Acceso denegado: se requiere rol de Administrador.", 403
+        return f(*args, **kwargs)
+    return decorated_function
 # =======================================================
 
 # Ruta principal (Ejemplo: Login del sistema - RF01)
@@ -49,8 +60,11 @@ def index():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.form['username']
-        password = request.form['password']
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+
+        if not username or not password:
+            return render_template('login.html', error="Debés ingresar usuario y contraseña.")
         
         conn = get_db_connection()
         usuario = conn.execute('SELECT * FROM USUARIO WHERE Nombre_Usuario = ?', (username,)).fetchone()
@@ -72,12 +86,18 @@ def login():
 @app.route('/registro', methods=['GET', 'POST'])
 def registro():
     if request.method == 'POST':
-        nuevo_usuario = request.form['username'].strip()
-        nueva_password = request.form['password']
-        confirmar_password = request.form['confirm_password']
+        nuevo_usuario = request.form.get('username', '').strip()
+        nueva_password = request.form.get('password', '')
+        confirmar_password = request.form.get('confirm_password', '')
         
         # Toda cuenta nueva se registra automáticamente como Vendedor
         rol_asignado = 'Vendedor'
+
+        if not nuevo_usuario:
+            return render_template('registro.html', error="El nombre de usuario no puede estar vacío.")
+
+        if not nueva_password:
+            return render_template('registro.html', error="La contraseña no puede estar vacía.")
 
         if nueva_password != confirmar_password:
             return render_template('registro.html', error="Las contraseñas no coinciden.")
@@ -116,6 +136,7 @@ def registro():
 
 
 @app.route('/productos')
+@login_required
 def listar_productos():
     # 1. Abrimos conexión
     conn = get_db_connection()
@@ -138,26 +159,52 @@ def registrar_venta():
     conn = get_db_connection()
     
     if request.method == 'POST':
-        id_cliente = request.form['id_cliente']
+        id_cliente = request.form.get('id_cliente', '').strip()
         ids_productos = request.form.getlist('id_producto[]')
         cantidades = request.form.getlist('cantidad[]')
+
+        def render_error_venta(mensaje):
+            productos_disponibles = conn.execute('SELECT * FROM PRODUCTO WHERE Stock_Actual > 0').fetchall()
+            clientes = conn.execute('SELECT * FROM CLIENTE').fetchall()
+            conn.close()
+            return render_template('registrar_venta.html', productos=productos_disponibles, clientes=clientes, error=mensaje)
+
+        if not id_cliente:
+            return render_error_venta("Error: Debés seleccionar un cliente válido.")
+
+        cliente = conn.execute('SELECT * FROM CLIENTE WHERE ID_Cliente = ?', (id_cliente,)).fetchone()
+        if cliente is None:
+            return render_error_venta("Error: El cliente seleccionado no existe.")
+
+        if not ids_productos or len(ids_productos) != len(cantidades):
+            return render_error_venta("Error: Debés agregar al menos un producto a la venta.")
         
         items_venta = []
         importe_total_venta = 0
         stock_acumulado = {}
 
         for id_prod, cant_str in zip(ids_productos, cantidades):
-            cantidad = int(cant_str)
+            if not id_prod:
+                return render_error_venta("Error: Seleccioná un producto válido en cada fila.")
+
+            try:
+                cantidad = int(cant_str)
+            except (ValueError, TypeError):
+                return render_error_venta("Error: La cantidad debe ser un número entero válido.")
+
+            if cantidad <= 0:
+                return render_error_venta("Error: La cantidad vendida debe ser mayor a cero.")
+
             stock_acumulado[id_prod] = stock_acumulado.get(id_prod, 0) + cantidad
             
             producto = conn.execute('SELECT * FROM PRODUCTO WHERE ID_Producto = ?', (id_prod,)).fetchone()
+            if producto is None:
+                return render_error_venta("Error: Uno de los productos seleccionados no existe.")
             
             if producto['Stock_Actual'] < stock_acumulado[id_prod]:
-                error = f"Error: Stock insuficiente para '{producto['Nombre']}'. Solo quedan {producto['Stock_Actual']} unidades."
-                productos_disponibles = conn.execute('SELECT * FROM PRODUCTO WHERE Stock_Actual > 0').fetchall()
-                clientes = conn.execute('SELECT * FROM CLIENTE').fetchall()
-                conn.close()
-                return render_template('registrar_venta.html', productos=productos_disponibles, clientes=clientes, error=error)
+                return render_error_venta(
+                    f"Error: Stock insuficiente para '{producto['Nombre']}'. Solo quedan {producto['Stock_Actual']} unidades."
+                )
             
             subtotal = producto['Precio'] * cantidad
             importe_total_venta += subtotal
@@ -165,7 +212,7 @@ def registrar_venta():
             items_venta.append({
                 'id_producto': id_prod,
                 'nombre': producto['Nombre'],
-                'precio': producto['Precio'],
+                'precio_unitario': producto['Precio'],
                 'cantidad': cantidad,
                 'subtotal': subtotal
             })
@@ -175,27 +222,22 @@ def registrar_venta():
         
         cursor.execute('''
             INSERT INTO VENTA (Fecha_Hora, Importe_Total, ID_Usuario, ID_Cliente)
-            VALUES (?, ?, 1, ?)
-        ''', (fecha_hora_actual, importe_total_venta, id_cliente))
+            VALUES (?, ?, ?, ?)
+        ''', (fecha_hora_actual, importe_total_venta, session['usuario_id'], id_cliente))
         
         id_nueva_venta = cursor.lastrowid 
         
         for item in items_venta:
-            # ---> NUEVO: AQUÍ ESTÁ LA MAGIA. AHORA GUARDAMOS EL "Precio_Unitario" CONGELADO EN EL TIEMPO
+            # --->AHORA GUARDAMOS EL "Precio_Unitario" CONGELADO EN EL TIEMPO
             cursor.execute('''
                 INSERT INTO DETALLE_VENTA (Cantidad_Vendida, Precio_Unitario, Subtotal, ID_Venta, ID_Producto)
                 VALUES (?, ?, ?, ?, ?)
-            ''', (item['cantidad'], item['precio'], item['subtotal'], id_nueva_venta, item['id_producto']))
+            ''', (item['cantidad'], item['precio_unitario'], item['subtotal'], id_nueva_venta, item['id_producto']))
             
             cursor.execute('''
                 UPDATE PRODUCTO SET Stock_Actual = Stock_Actual - ? WHERE ID_Producto = ?
             ''', (item['cantidad'], item['id_producto']))
 
-        # =========================================================================
-        # ---> Buscamos los datos del cliente para el comprobante
-        # =========================================================================
-        cliente = conn.execute('SELECT * FROM CLIENTE WHERE ID_Cliente = ?', (id_cliente,)).fetchone()
-        
         conn.commit()
         conn.close()
         
@@ -205,9 +247,6 @@ def registrar_venta():
                                fecha=fecha_hora_actual, 
                                items=items_venta, 
                                total=importe_total_venta, 
-                               producto=producto, 
-                               cantidad=cantidad, 
-                               subtotal=subtotal, 
                                cliente=cliente)
 
     else:
@@ -222,16 +261,25 @@ def registrar_venta():
 #          NUEVA RUTA PARA AGREGAR PRODUCTOS
 # =======================================================
 @app.route('/nuevo_producto', methods=['GET', 'POST'])
+@admin_required
 def nuevo_producto():
     conn = get_db_connection()
     
     # Si el Administrador envía el formulario para guardar el producto
     if request.method == 'POST':
-        nombre = request.form['nombre']
-        marca = request.form['marca']
-        precio = float(request.form['precio'])
-        stock = int(request.form['stock'])
-        id_categoria = request.form['id_categoria']
+        nombre = request.form.get('nombre', '').strip()
+        marca = request.form.get('marca', '').strip()
+        id_categoria = request.form.get('id_categoria', '').strip()
+        try:
+            precio = float(request.form['precio'])
+            stock = int(request.form['stock'])
+        except (KeyError, ValueError, TypeError):
+            conn.close()
+            return "Datos numéricos inválidos.", 400
+
+        if not nombre or not marca or not id_categoria or precio < 0 or stock < 0:
+            conn.close()
+            return "Datos del producto inválidos.", 400
         
         cursor = conn.cursor()
         cursor.execute('''
@@ -258,6 +306,7 @@ def nuevo_producto():
 #           RUTA PARA ELIMINAR PRODUCTOS
 # =======================================================
 @app.route('/eliminar_producto/<int:id>', methods=['POST'])
+@admin_required
 def eliminar_producto(id):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -276,16 +325,24 @@ def eliminar_producto(id):
 #                    EDITAR PRODUCTO 
 # =======================================================
 @app.route('/editar_producto/<int:id>', methods=['GET', 'POST'])
+@login_required
 def editar_producto(id):
     conn = get_db_connection()
     
     if request.method == 'POST':
-        # Si envían el formulario, actualizamos la base de datos
-        nombre = request.form['nombre']
-        marca = request.form['marca']
-        precio = float(request.form['precio'])
-        stock = int(request.form['stock'])
-        id_categoria = request.form['id_categoria']
+        nombre = request.form.get('nombre', '').strip()
+        marca = request.form.get('marca', '').strip()
+        id_categoria = request.form.get('id_categoria', '').strip()
+        try:
+            precio = float(request.form['precio'])
+            stock = int(request.form['stock'])
+        except (KeyError, ValueError, TypeError):
+            conn.close()
+            return "Datos numéricos inválidos.", 400
+
+        if not nombre or not marca or not id_categoria or precio < 0 or stock < 0:
+            conn.close()
+            return "Datos del producto inválidos.", 400
         
         cursor = conn.cursor()
         cursor.execute('''
@@ -302,6 +359,9 @@ def editar_producto(id):
     else:
         # Si entran por primera vez, buscamos los datos para llenar el formulario
         producto = conn.execute('SELECT * FROM PRODUCTO WHERE ID_Producto = ?', (id,)).fetchone()
+        if producto is None:
+            conn.close()
+            return "Producto no encontrado.", 404
         categorias = conn.execute('SELECT * FROM CATEGORIA').fetchall()
         conn.close()
         
@@ -312,7 +372,7 @@ def editar_producto(id):
 #                  REPORTE DE VENTAS
 # =======================================================
 @app.route('/reporte_ventas')
-@login_required
+@admin_required
 def reporte_ventas():
     conn = get_db_connection()
     
@@ -378,13 +438,19 @@ def ver_ticket(id_venta):
     conn = get_db_connection()
     
     venta = conn.execute('SELECT * FROM VENTA WHERE ID_Venta = ?', (id_venta,)).fetchone()
+    if venta is None:
+        conn.close()
+        return "Ticket de venta no encontrado.", 404
+
     cliente = conn.execute('SELECT * FROM CLIENTE WHERE ID_Cliente = ?', (venta['ID_Cliente'],)).fetchone()
+    if cliente is None:
+        cliente = {'Nombre_Completo': 'Consumidor Final'}
     
-    # NUEVO: Ahora traemos directamente D.Precio_Unitario desde los detalles
+    # LEFT JOIN para no perder el detalle histórico si el producto fue eliminado
     detalles = conn.execute('''
-        SELECT D.Cantidad_Vendida, D.Subtotal, D.Precio_Unitario, P.Nombre
+        SELECT D.Cantidad_Vendida, D.Subtotal, D.Precio_Unitario, D.ID_Producto, P.Nombre
         FROM DETALLE_VENTA D
-        JOIN PRODUCTO P ON D.ID_Producto = P.ID_Producto
+        LEFT JOIN PRODUCTO P ON D.ID_Producto = P.ID_Producto
         WHERE D.ID_Venta = ?
     ''', (id_venta,)).fetchall()
     
@@ -392,10 +458,14 @@ def ver_ticket(id_venta):
     for d in detalles:
         # Lógica inteligente: Si el ticket tiene el precio guardado, lo usa.
         # Si es un ticket muy viejo (antes de agregar la columna), calcula la división para no fallar.
-        precio_congelado = d['Precio_Unitario'] if d['Precio_Unitario'] and d['Precio_Unitario'] > 0 else (d['Subtotal'] / d['Cantidad_Vendida'])
+        precio_congelado = (
+            d['Precio_Unitario']
+            if d['Precio_Unitario'] and d['Precio_Unitario'] > 0
+            else (d['Subtotal'] / d['Cantidad_Vendida'] if d['Cantidad_Vendida'] else 0)
+        )
         
         items_venta.append({
-            'nombre': d['Nombre'],
+            'nombre': d['Nombre'] or f"Producto eliminado (#{d['ID_Producto']})",
             'precio_unitario': precio_congelado, # Coincide con la etiqueta nueva en ticket.html
             'cantidad': d['Cantidad_Vendida'],
             'subtotal': d['Subtotal']
@@ -423,11 +493,13 @@ def listar_clientes():
     return render_template('clientes.html', clientes=clientes)
 
 @app.route('/nuevo_cliente', methods=['GET', 'POST'])
-@login_required
+@admin_required
 def nuevo_cliente():
     if request.method == 'POST':
-        nombre = request.form['nombre']
-        lista_precios = request.form['lista_precios']
+        nombre = request.form.get('nombre', '').strip()
+        lista_precios = request.form.get('lista_precios', '').strip()
+        if not nombre or not lista_precios:
+            return "Datos del cliente inválidos.", 400
         
         conn = get_db_connection()
         conn.execute('INSERT INTO CLIENTE (Nombre_Completo, Lista_Precios) VALUES (?, ?)', (nombre, lista_precios))
@@ -439,7 +511,7 @@ def nuevo_cliente():
     return render_template('nuevo_cliente.html')
 
 @app.route('/eliminar_cliente/<int:id>', methods=['POST'])
-@login_required
+@admin_required
 def eliminar_cliente(id):
     conn = get_db_connection()
     conn.execute('DELETE FROM CLIENTE WHERE ID_Cliente = ?', (id,))
@@ -453,8 +525,11 @@ def editar_cliente(id):
     conn = get_db_connection()
     
     if request.method == 'POST':
-        nombre = request.form['nombre']
-        lista_precios = request.form['lista_precios']
+        nombre = request.form.get('nombre', '').strip()
+        lista_precios = request.form.get('lista_precios', '').strip()
+        if not nombre or not lista_precios:
+            conn.close()
+            return "Datos del cliente inválidos.", 400
         
         conn.execute('''
             UPDATE CLIENTE 
@@ -468,6 +543,8 @@ def editar_cliente(id):
     else:
         cliente = conn.execute('SELECT * FROM CLIENTE WHERE ID_Cliente = ?', (id,)).fetchone()
         conn.close()
+        if cliente is None:
+            return "Cliente no encontrado.", 404
         return render_template('editar_cliente.html', cliente=cliente)
 
 # =======================================================
@@ -480,8 +557,21 @@ def ingreso_mercaderia():
     
     if request.method == 'POST':
         # Recibimos los datos del formulario
-        id_producto = request.form['id_producto']
-        cantidad_ingresada = int(request.form['cantidad'])
+        id_producto = request.form.get('id_producto', '').strip()
+        try:
+            cantidad_ingresada = int(request.form['cantidad'])
+        except (KeyError, ValueError, TypeError):
+            conn.close()
+            return "Cantidad inválida.", 400
+
+        if not id_producto or cantidad_ingresada <= 0:
+            conn.close()
+            return "La cantidad ingresada debe ser mayor a cero.", 400
+
+        producto = conn.execute('SELECT ID_Producto FROM PRODUCTO WHERE ID_Producto = ?', (id_producto,)).fetchone()
+        if producto is None:
+            conn.close()
+            return "Producto no encontrado.", 404
         
         # Le sumamos la cantidad nueva al stock que ya existe
         cursor = conn.cursor()
@@ -516,10 +606,12 @@ def listar_categorias():
     return render_template('categorias.html', categorias=categorias)
 
 @app.route('/nueva_categoria', methods=['GET', 'POST'])
-@login_required
+@admin_required
 def nueva_categoria():
     if request.method == 'POST':
-        nombre = request.form['nombre']
+        nombre = request.form.get('nombre', '').strip()
+        if not nombre:
+            return "El nombre de la categoría no puede estar vacío.", 400
         
         conn = get_db_connection()
         # Solo insertamos el Nombre_Categoria
@@ -535,7 +627,10 @@ def nueva_categoria():
 def editar_categoria(id):
     conn = get_db_connection()
     if request.method == 'POST':
-        nombre = request.form['nombre']
+        nombre = request.form.get('nombre', '').strip()
+        if not nombre:
+            conn.close()
+            return "El nombre de la categoría no puede estar vacío.", 400
         
         conn.execute('UPDATE CATEGORIA SET Nombre_Categoria = ? WHERE ID_Categoria = ?', (nombre, id))
         conn.commit()
@@ -544,10 +639,12 @@ def editar_categoria(id):
     else:
         categoria = conn.execute('SELECT * FROM CATEGORIA WHERE ID_Categoria = ?', (id,)).fetchone()
         conn.close()
+        if categoria is None:
+            return "Categoría no encontrada.", 404
         return render_template('editar_categoria.html', categoria=categoria)
 
 @app.route('/eliminar_categoria/<int:id>', methods=['POST'])
-@login_required
+@admin_required
 def eliminar_categoria(id):
     conn = get_db_connection()
     conn.execute('DELETE FROM CATEGORIA WHERE ID_Categoria = ?', (id,))
@@ -562,7 +659,7 @@ def eliminar_categoria(id):
 # =======================================================
 @app.route('/logout')
 def logout():
-    # Por ahora simplemente redirige al login
+    session.clear()
     return redirect(url_for('index'))
 # =======================================================
 
